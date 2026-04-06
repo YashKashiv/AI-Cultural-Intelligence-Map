@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Cultural Intelligence Map</title>
+  <meta name="description" content="Explore cultural insights, weather, food, traditions and more for any country in the world." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-deep:    #050811;
+      --bg-mid:     #0a0f1e;
+      --glass:      rgba(255,255,255,0.05);
+      --glass-h:    rgba(255,255,255,0.09);
+      --border:     rgba(255,255,255,0.10);
+      --accent1:    #6c63ff;
+      --accent2:    #00d4ff;
+      --accent3:    #ff6b9d;
+      --gold:       #ffd166;
+      --green:      #06d6a0;
+      --red:        #ef476f;
+      --text:       #e8eaf6;
+      --text-muted: #8892b0;
+      --r:          16px;
+      --r-lg:       24px;
+      --shadow:     0 8px 32px rgba(0,0,0,0.5);
+      --glow:       0 0 30px rgba(108,99,255,0.25);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-deep);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    #particle-canvas {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .map-bg {
+      position: fixed; inset: 0;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 900'%3E%3Cdefs%3E%3CradialGradient id='g1' cx='50%25' cy='50%25' r='70%25'%3E%3Cstop offset='0%25' stop-color='%23151b3a'/%3E%3Cstop offset='100%25' stop-color='%23050811'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='1440' height='900' fill='url(%23g1)'/%3E%3C/svg%3E") center/cover;
+      z-index: 0;
+    }
+
+    .map-bg::after {
+      content: '';
+      position: absolute; inset: 0;
+      background-image:
+        radial-gradient(circle, rgba(108,99,255,0.12) 1px, transparent 1px);
+      background-size: 28px 28px;
+      animation: driftGrid 60s linear infinite;
+    }
+
+    @keyframes driftGrid {
+      0%   { background-position: 0 0; }
+      100% { background-position: 280px 280px; }
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px 80px;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 48px;
+      animation: fadeDown 0.8s ease;
+    }
+
+    .header-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 50px;
+      padding: 6px 18px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--accent2);
+      margin-bottom: 20px;
+      backdrop-filter: blur(10px);
+    }
+
+    .header-badge span { font-size: 14px; }
+
+    h1 {
+      font-family: 'Outfit', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.8rem);
+      font-weight: 800;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #fff 0%, var(--accent2) 50%, var(--accent1) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 14px;
+    }
+
+    .header-sub {
+      color: var(--text-muted);
+      font-size: 1rem;
+      font-weight: 400;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    .search-wrapper {
+      width: 100%;
+      max-width: 620px;
+      margin-bottom: 48px;
+      animation: fadeUp 0.8s ease 0.2s both;
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 20px;
+      font-size: 20px;
+      z-index: 2;
+      pointer-events: none;
+      color: var(--accent1);
+      transition: color 0.3s;
+    }
+
+    #search-input {
+      width: 100%;
+      padding: 20px 140px 20px 56px;
+      background: var(--glass);
+      border: 1.5px solid var(--border);
+      border-radius: 50px;
+      color: var(--text);
+      font-size: 1rem;
+      font-family: 'Inter', sans-serif;
+      font-weight: 500;
+      outline: none;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      transition: all 0.3s ease;
+      box-shadow: var(--shadow);
+    }
+
+    #search-input::placeholder { color: var(--text-muted); }
+
+    #search-input:focus {
+      border-color: var(--accent1);
+      background: rgba(108,99,255,0.08);
+      box-shadow: var(--shadow), var(--glow);
+    }
+
+    #search-input:focus ~ .search-icon,
+    .search-icon:has(~ #search-input:focus) { color: var(--accent2); }
+
+    #search-btn {
+      position: absolute;
+      right: 8px;
+      padding: 12px 28px;
+      background: linear-gradient(135deg, var(--accent1), var(--accent2));
+      border: none;
+      border-radius: 50px;
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 700;
+      font-family: 'Inter', sans-serif;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      letter-spacing: 0.5px;
+    }
+
+    #search-btn:hover {
+      transform: scale(1.04);
+      box-shadow: 0 4px 20px rgba(108,99,255,0.5);
+    }
+    #search-btn:active { transform: scale(0.98); }
+
+    #suggestions {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0; right: 0;
+      background: rgba(10,15,30,0.95);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      backdrop-filter: blur(20px);
+      overflow: hidden;
+      z-index: 100;
+      display: none;
+      box-shadow: var(--shadow);
+    }
+
+    .suggestion-item {
+      padding: 12px 20px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+      transition: background 0.2s;
+    }
+    .suggestion-item:hover { background: var(--glass-h); }
+    .suggestion-item .flag-sm { font-size: 18px; }
+
+    .quick-picks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 16px;
+    }
+
+    .chip {
+      padding: 7px 16px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: 50px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-muted);
+      transition: all 0.25s;
+      backdrop-filter: blur(10px);
+    }
+    .chip:hover {
+      background: rgba(108,99,255,0.2);
+      border-color: var(--accent1);
+      color: var(--text);
+      transform: translateY(-2px);
+    }
+
+    #loader {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 40px;
+    }
+
+    .loader-ring {
+      width: 64px; height: 64px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent1);
+      border-right-color: var(--accent2);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    .loader-text {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes spin  { to { transform: rotate(360deg); } }
+    @keyframes pulse { 0%,100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+    #error-box {
+      display: none;
+      padding: 16px 28px;
+      background: rgba(239,71,111,0.12);
+      border: 1px solid rgba(239,71,111,0.35);
+      border-radius: var(--r);
+      color: #ff8fab;
+      font-size: 0.9rem;
+      margin-bottom: 32px;
+      animation: shake 0.4s ease;
+    }
+
+    @keyframes shake {
+      0%,100%{transform:translateX(0)}
+      25%{transform:translateX(-8px)}
+      75%{transform:translateX(8px)}
+    }
+
+    #results {
+      display: none;
+      width: 100%;
+      max-width: 1100px;
+      animation: fadeUp 0.6s ease;
+    }
+
+    .country-hero {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 24px;
+      padding: 32px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      backdrop-filter: blur(20px);
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .country-hero::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(108,99,255,0.06) 0%, rgba(0,212,255,0.04) 100%);
+      pointer-events: none;
+    }
+
+    .hero-left { display: flex; flex-direction: column; gap: 10px; }
+
+    .hero-flag-line {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    #flag-img {
+      width: 60px; height: 40px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.4);
+    }
+
+    #country-name {
+      font-family: 'Outfit', sans-serif;
+      font-size: clamp(1.8rem, 4vw, 3rem);
+      font-weight: 800;
+      background: linear-gradient(90deg, #fff, var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .region-badge {
+      padding: 4px 14px;
+      background: rgba(108,99,255,0.2);
+      border: 1px solid rgba(108,99,255,0.4);
+      border-radius: 50px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--accent1);
+      white-space: nowrap;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      margin-top: 8px;
+    }
+
+    .meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .meta-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .meta-value {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .avatar-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .avatar-ring {
+      width: 110px; height: 110px;
+      border-radius: 50%;
+      padding: 3px;
+      background: linear-gradient(135deg, var(--accent1), var(--accent2), var(--accent3));
+      animation: rotateBorder 4s linear infinite;
+      box-shadow: 0 0 30px rgba(108,99,255,0.4);
+    }
+
+    @keyframes rotateBorder {
+      0%   { background: linear-gradient(0deg,   var(--accent1), var(--accent2)); }
+      50%  { background: linear-gradient(180deg, var(--accent2), var(--accent3)); }
+      100% { background: linear-gradient(360deg, var(--accent3), var(--accent1)); }
+    }
+
+    .avatar-inner {
+      width: 100%; height: 100%;
+      border-radius: 50%;
+      background: var(--bg-mid);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #avatar-img {
+      width: 90px; height: 90px;
+      object-fit: contain;
+      animation: avatarAppear 0.8s cubic-bezier(0.34,1.56,0.64,1) both;
+    }
+
+    @keyframes avatarAppear {
+      from { transform: scale(0) rotate(-20deg); opacity: 0; }
+      to   { transform: scale(1) rotate(0);      opacity: 1; }
+    }
+
+    .avatar-label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-align: center;
+      font-weight: 500;
+    }
+
+    .greeting-banner {
+      padding: 20px 28px;
+      background: linear-gradient(135deg, rgba(108,99,255,0.15), rgba(0,212,255,0.08));
+      border: 1px solid rgba(108,99,255,0.25);
+      border-radius: var(--r);
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      backdrop-filter: blur(10px);
+    }
+
+    .greeting-icon { font-size: 28px; flex-shrink: 0; }
+
+    .greeting-content { flex: 1; }
+
+    .greeting-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--accent2);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    #greeting-text {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--text);
+      min-height: 1.5em;
+    }
+
+    .cursor-blink {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      background: var(--accent2);
+      margin-left: 2px;
+      animation: blink 0.8s step-end infinite;
+      vertical-align: text-bottom;
+    }
+
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .weather-card {
+      padding: 24px;
+      background: linear-gradient(135deg, rgba(0,212,255,0.1), rgba(6,182,212,0.05));
+      border: 1px solid rgba(0,212,255,0.2);
+      border-radius: var(--r);
+      margin-bottom: 24px;
+      backdrop-filter: blur(10px);
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .weather-icon-wrap {
+      font-size: 56px;
+      line-height: 1;
+      filter: drop-shadow(0 0 12px rgba(0,212,255,0.4));
+    }
+
+    .weather-main .temp {
+      font-family: 'Outfit', sans-serif;
+      font-size: 2.8rem;
+      font-weight: 800;
+      color: var(--accent2);
+      line-height: 1;
+    }
+
+    .weather-main .condition {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .weather-details {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .w-detail {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      background: rgba(255,255,255,0.04);
+      padding: 10px 14px;
+      border-radius: 10px;
+    }
+
+    .w-detail-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .w-detail-value {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    .info-card {
+      padding: 24px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      backdrop-filter: blur(16px);
+      box-shadow: var(--shadow);
+      transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .info-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      border-radius: var(--r) var(--r) 0 0;
+    }
+
+    .card-food::before   { background: linear-gradient(90deg, #ff6b9d, #ffd166); }
+    .card-donts::before  { background: linear-gradient(90deg, #ef476f, #ff9f1c); }
+    .card-biz::before    { background: linear-gradient(90deg, #06d6a0, #00d4ff); }
+    .card-trad::before   { background: linear-gradient(90deg, #a78bfa, #6c63ff); }
+    .card-taboo::before  { background: linear-gradient(90deg, #f72585, #b5179e); }
+    .card-places::before { background: linear-gradient(90deg, #ffd166, #ef476f); }
+    .card-phrases::before { background: linear-gradient(90deg, #00d4ff, #06d6a0); }
+    .card-mistakes::before { background: linear-gradient(90deg, #ff9f1c, #ef476f); }
+
+    .info-card:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--shadow), 0 0 20px rgba(108,99,255,0.15);
+      border-color: rgba(255,255,255,0.18);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .card-icon {
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .card-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+    }
+
+    .card-food   .card-title { color: #ff6b9d; }
+    .card-donts  .card-title { color: #ef476f; }
+    .card-biz    .card-title { color: var(--green); }
+    .card-trad   .card-title { color: #a78bfa; }
+    .card-taboo  .card-title { color: #f72585; }
+    .card-places .card-title { color: var(--gold); }
+    .card-phrases .card-title { color: var(--accent2); }
+    .card-mistakes .card-title { color: #ff9f1c; }
+
+    .card-body {
+      font-size: 0.88rem;
+      line-height: 1.7;
+      color: var(--text-muted);
+    }
+
+    .tag-cloud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tag {
+      padding: 5px 12px;
+      border-radius: 50px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .tag-food   { background: rgba(255,107,157,0.15); color: #ff8fab; border: 1px solid rgba(255,107,157,0.25); }
+    .tag-place  { background: rgba(255,209,102,0.12); color: var(--gold);  border: 1px solid rgba(255,209,102,0.25); }
+
+    .bullet-list { list-style: none; }
+    .bullet-list li {
+      padding: 6px 0;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+    .bullet-list li:last-child { border-bottom: none; }
+    .bullet-list li::before { content: attr(data-icon); flex-shrink: 0; margin-top: 1px; }
+
+    footer {
+      margin-top: auto;
+      padding-top: 60px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      opacity: 0.6;
+    }
+
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-30px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(30px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 768px) {
+      .country-hero { grid-template-columns: 1fr; }
+      .avatar-area  { flex-direction: row; }
+      .weather-card { grid-template-columns: 1fr 1fr; }
+      .weather-details { grid-template-columns: 1fr 1fr; }
+      .weather-main .temp { font-size: 2rem; }
+      .cards-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 480px) {
+      .weather-card { grid-template-columns: 1fr; }
+      .weather-details { grid-template-columns: 1fr 1fr; }
+      #search-btn { padding: 10px 18px; font-size: 0.8rem; }
+    }
+
+    .cache-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      background: rgba(6,214,160,0.12);
+      border: 1px solid rgba(6,214,160,0.3);
+      border-radius: 50px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--green);
+      margin-left: 12px;
+      vertical-align: middle;
+    }
+
+    /* ── Map ── */
+    #map-section {
+      margin-bottom: 24px;
+      border-radius: var(--r-lg);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    #map { height: 340px; width: 100%; background: #0a0f1e; }
+    .leaflet-container { background: #0d1526; }
+
+    /* ── Cultural Photo + Avatar side-by-side ── */
+    .avatar-photo-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+    .photo-card {
+      border-radius: var(--r);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      backdrop-filter: blur(10px);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+    }
+    .photo-card-header {
+      padding: 14px 18px 10px;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--accent2);
+      font-weight: 700;
+    }
+    .culture-points {
+      display: grid;
+      gap: 12px;
+      padding: 8px 16px 16px;
+    }
+    .culture-point {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 14px;
+      background:
+        linear-gradient(135deg, rgba(108,99,255,0.12), rgba(0,212,255,0.05)),
+        rgba(255,255,255,0.02);
+    }
+    .culture-point-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(108,99,255,0.18);
+      color: var(--accent2);
+      font-size: 16px;
+      flex-shrink: 0;
+      box-shadow: 0 0 18px rgba(108,99,255,0.18);
+    }
+    .culture-point-copy {
+      display: grid;
+      gap: 4px;
+    }
+    .culture-point-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 1.1px;
+      color: var(--accent2);
+      font-weight: 700;
+    }
+    .culture-point-text {
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: var(--text);
+    }
+    .photo-desc {
+      padding: 10px 16px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+    .avatar-card {
+      border-radius: var(--r);
+      border: 1px solid var(--border);
+      background: var(--glass);
+      backdrop-filter: blur(10px);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      gap: 14px;
+    }
+    .avatar-card-header {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--accent1);
+      font-weight: 700;
+      align-self: flex-start;
+    }
+    .avatar-ring-lg {
+      width: 150px; height: 150px;
+      border-radius: 50%;
+      padding: 3px;
+      background: linear-gradient(135deg, var(--accent1), var(--accent2), var(--accent3));
+      animation: rotateBorder 4s linear infinite;
+      box-shadow: 0 0 40px rgba(108,99,255,0.5);
+    }
+    .avatar-inner-lg {
+      width: 100%; height: 100%;
+      border-radius: 50%;
+      background: var(--bg-mid);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    #avatar-img-lg {
+      width: 130px; height: 130px;
+      object-fit: contain;
+      animation: avatarAppear 0.8s cubic-bezier(0.34,1.56,0.64,1) both;
+    }
+
+    /* ── News ── */
+    .news-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .news-item {
+      padding: 16px 18px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent2);
+      border-radius: var(--r);
+      backdrop-filter: blur(10px);
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .news-item:hover { transform: translateY(-3px); border-left-color: var(--accent1); }
+    .news-num { font-size: 0.65rem; color: var(--accent2); font-weight: 700; letter-spacing: 1px; margin-bottom: 6px; }
+    .news-title { font-size: 0.88rem; font-weight: 600; color: var(--text); margin-bottom: 6px; line-height: 1.4; }
+    .news-summary { font-size: 0.78rem; color: var(--text-muted); line-height: 1.5; }
+
+    /* ── Music ── */
+    .music-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+    .music-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 18px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      backdrop-filter: blur(10px);
+      transition: transform 0.2s, background 0.2s;
+    }
+    .music-item:hover { transform: translateX(4px); background: var(--glass-h); }
+    .music-rank {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent1), var(--accent3));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.72rem; font-weight: 800; color: #fff; flex-shrink: 0;
+    }
+    .music-note { font-size: 20px; flex-shrink: 0; }
+    .music-info { flex: 1; }
+    .music-song { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+    .music-artist { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+    .music-bar {
+      width: 60px; height: 4px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .music-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent1), var(--accent2));
+      border-radius: 2px;
+      animation: musicPulse 1.5s ease-in-out infinite alternate;
+    }
+    @keyframes musicPulse { from { opacity: 0.5; } to { opacity: 1; } }
+
+    /* ── Economy States ── */
+    .states-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .state-card {
+      padding: 18px;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      backdrop-filter: blur(10px);
+      text-align: center;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .state-card:hover { transform: translateY(-4px); box-shadow: 0 8px 24px rgba(108,99,255,0.2); }
+    .state-rank { font-size: 1.4rem; font-weight: 800; color: var(--gold); font-family: 'Outfit', sans-serif; }
+    .state-name { font-size: 0.88rem; font-weight: 600; color: var(--text); margin: 6px 0 4px; }
+    .state-gdp { font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-icon { font-size: 22px; }
+    .section-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--text);
+    }
+
+    @media (max-width: 768px) {
+      .avatar-photo-row { grid-template-columns: 1fr; }
+      .news-grid { grid-template-columns: 1fr; }
+      .states-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="particle-canvas"></canvas>
+<div class="map-bg"></div>
+
+<div class="app">
+
+  <header class="header">
+    <div class="header-badge">
+      <span>🌍</span> AI Cultural Intelligence Map
+    </div>
+    <h1>Explore the World's<br/>Cultures Instantly</h1>
+    <p class="header-sub">
+      Search any country — get live weather, cultural insights, local greetings, traditions and more.
+    </p>
+  </header>
+
+  <div class="search-wrapper">
+    <div class="search-box" style="position:relative;">
+      <span class="search-icon">🔍</span>
+      <input
+        id="search-input"
+        type="text"
+        placeholder="Search a country — e.g. Japan, India, Brazil…"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Search country"
+      />
+      <div id="suggestions"></div>
+      <button id="search-btn" onclick="handleSearch()">Explore →</button>
+    </div>
+
+    <div class="quick-picks">
+      <span class="chip" role="button" tabindex="0" onclick="quickSearch('Japan')">🇯🇵 Japan</span>
+      <span class="chip" role="button" tabindex="0" onclick="quickSearch('India')">🇮🇳 India</span>
+      <span class="chip" role="button" tabindex="0" onclick="quickSearch('France')">🇫🇷 France</span>
+      <span class="chip" role="button" tabindex="0" onclick="quickSearch('Brazil')">🇧🇷 Brazil</span>
+      <span class="chip" role="button" tabindex="0" onclick="quickSearch('Egypt')">🇪🇬 Egypt</span>
+      <span class="chip" role="button" tabindex="0" onclick="quickSearch('China')">🇨🇳 China</span>
+    </div>
+  </div>
+
+  <div id="loader">
+    <div class="loader-ring"></div>
+    <p class="loader-text" id="loader-msg">Gathering cultural intelligence…</p>
+  </div>
+
+  <div id="error-box"></div>
+
+  <section id="results" aria-live="polite">
+
+    <div class="country-hero">
+      <div class="hero-left">
+        <div class="hero-flag-line">
+          <img id="flag-img" src="" alt="Flag" />
+          <span id="country-name"></span>
+          <span class="region-badge" id="region-badge"></span>
+          <span id="cache-badge-container"></span>
+        </div>
+        <div class="meta-row">
+          <div class="meta-item"><span class="meta-label">Capital</span><span class="meta-value" id="meta-capital">—</span></div>
+          <div class="meta-item"><span class="meta-label">Population</span><span class="meta-value" id="meta-population">—</span></div>
+          <div class="meta-item"><span class="meta-label">Languages</span><span class="meta-value" id="meta-languages">—</span></div>
+          <div class="meta-item"><span class="meta-label">Currency</span><span class="meta-value" id="meta-currency">—</span></div>
+          <div class="meta-item"><span class="meta-label">Timezone</span><span class="meta-value" id="meta-timezone">—</span></div>
+        </div>
+      </div>
+      <div class="avatar-area">
+        <div class="avatar-ring"><div class="avatar-inner"><img id="avatar-img" src="" alt="Cultural Avatar" /></div></div>
+        <div class="avatar-label">Cultural Avatar</div>
+      </div>
+    </div>
+
+    <!-- Beautiful Map -->
+    <div id="map-section">
+      <div id="map"></div>
+    </div>
+
+    <!-- Cultural Photo + Large Avatar -->
+    <div class="avatar-photo-row">
+      <div class="photo-card">
+        <div class="photo-card-header">📸 People & Culture</div>
+        <div class="culture-points" id="culture-points"></div>
+        <div class="photo-desc" id="person-desc"></div>
+      </div>
+      <div class="avatar-card">
+        <div class="avatar-card-header">🎭 Cultural Avatar</div>
+        <div class="avatar-ring-lg"><div class="avatar-inner-lg"><img id="avatar-img-lg" src="" alt="Cultural Avatar" /></div></div>
+        <div class="avatar-label" id="avatar-label-lg">Regional Representative</div>
+      </div>
+    </div>
+
+    <div class="greeting-banner">
+      <div class="greeting-icon">👋</div>
+      <div class="greeting-content">
+        <div class="greeting-label">Local Greeting</div>
+        <div id="greeting-text"><span class="cursor-blink"></span></div>
+      </div>
+    </div>
+
+    <div class="weather-card">
+      <div class="weather-icon-wrap" id="weather-icon">🌡️</div>
+      <div class="weather-main">
+        <div class="temp" id="weather-temp">—°C</div>
+        <div class="condition" id="weather-condition">Loading weather…</div>
+      </div>
+      <div class="weather-details">
+        <div class="w-detail">
+          <span class="w-detail-label">Min / Max</span>
+          <span class="w-detail-value" id="weather-minmax">—</span>
+        </div>
+        <div class="w-detail">
+          <span class="w-detail-label">Feels Like</span>
+          <span class="w-detail-value" id="weather-feels">—</span>
+        </div>
+        <div class="w-detail">
+          <span class="w-detail-label">Humidity</span>
+          <span class="w-detail-value" id="weather-humidity">—</span>
+        </div>
+        <div class="w-detail">
+          <span class="w-detail-label">Wind Speed</span>
+          <span class="w-detail-value" id="weather-wind">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top 5 News -->
+    <div class="section-header">
+      <span class="section-icon">📰</span>
+      <span class="section-title">Top 5 Current News</span>
+    </div>
+    <div class="news-grid" id="news-grid"></div>
+
+    <!-- Trending Music -->
+    <div class="section-header">
+      <span class="section-icon">🎵</span>
+      <span class="section-title">Trending Music</span>
+    </div>
+    <div class="music-list" id="music-list"></div>
+
+    <!-- Top States by Economy -->
+    <div class="section-header">
+      <span class="section-icon">💰</span>
+      <span class="section-title">Top States by Economy</span>
+    </div>
+    <div class="states-grid" id="states-grid"></div>
+
+    <div class="cards-grid">
+
+      <div class="info-card card-food">
+        <div class="card-header">
+          <span class="card-icon">🍛</span>
+          <span class="card-title">Famous Food</span>
+        </div>
+        <div class="card-body">
+          <div class="tag-cloud" id="food-tags"></div>
+        </div>
+      </div>
+
+      <div class="info-card card-donts">
+        <div class="card-header">
+          <span class="card-icon">🚫</span>
+          <span class="card-title">Cultural Don'ts</span>
+        </div>
+        <div class="card-body">
+          <ul class="bullet-list" id="donts-list"></ul>
+        </div>
+      </div>
+
+      <div class="info-card card-biz">
+        <div class="card-header">
+          <span class="card-icon">🤝</span>
+          <span class="card-title">Business Etiquette</span>
+        </div>
+        <div class="card-body">
+          <ul class="bullet-list" id="biz-list"></ul>
+        </div>
+      </div>
+
+      <div class="info-card card-trad">
+        <div class="card-header">
+          <span class="card-icon">🎭</span>
+          <span class="card-title">Culture & Traditions</span>
+        </div>
+        <div class="card-body">
+          <ul class="bullet-list" id="trad-list"></ul>
+        </div>
+      </div>
+
+      <div class="info-card card-taboo">
+        <div class="card-header">
+          <span class="card-icon">⚠️</span>
+          <span class="card-title">Taboos</span>
+        </div>
+        <div class="card-body">
+          <ul class="bullet-list" id="taboo-list"></ul>
+        </div>
+      </div>
+
+      <div class="info-card card-phrases">
+        <div class="card-header">
+          <span class="card-icon">??</span>
+          <span class="card-title">Local Phrases</span>
+        </div>
+        <div class="card-body">
+          <ul class="bullet-list" id="phrases-list"></ul>
+        </div>
+      </div>
+
+      <div class="info-card card-mistakes">
+        <div class="card-header">
+          <span class="card-icon">??</span>
+          <span class="card-title">Common Tourist Mistakes</span>
+        </div>
+        <div class="card-body">
+          <ul class="bullet-list" id="mistakes-list"></ul>
+        </div>
+      </div>
+
+      <div class="info-card card-places">
+        <div class="card-header">
+          <span class="card-icon">🗺️</span>
+          <span class="card-title">Must-Visit Places</span>
+        </div>
+        <div class="card-body">
+          <div class="tag-cloud" id="places-tags"></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <footer>
+    <p>Built by Yash with ❤️ · AI Cultural Intelligence Map · Weather by Open-Meteo · AI by Groq</p>
+  </footer>
+</div>
+
+<script>
+const API_BASE = window.location.origin.startsWith('http')
+  ? window.location.origin
+  : 'http://localhost:8000';
+
+(function initParticles() {
+  const canvas = document.getElementById('particle-canvas');
+  const ctx    = canvas.getContext('2d');
+  let   W, H, particles;
+
+  function resize() {
+    W = canvas.width  = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+
+  function Particle() {
+    this.reset = function() {
+      this.x    = Math.random() * W;
+      this.y    = Math.random() * H;
+      this.r    = Math.random() * 1.5 + 0.3;
+      this.vx   = (Math.random() - 0.5) * 0.3;
+      this.vy   = (Math.random() - 0.5) * 0.3;
+      this.alpha= Math.random() * 0.5 + 0.1;
+      const hues= [245, 200, 330];
+      this.hue  = hues[Math.floor(Math.random() * hues.length)];
+    };
+    this.reset();
+  }
+
+  function init() {
+    resize();
+    particles = Array.from({ length: 120 }, () => new Particle());
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    particles.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > W || p.y < 0 || p.y > H) p.reset();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `hsla(${p.hue}, 80%, 70%, ${p.alpha})`;
+      ctx.fill();
+    });
+    for (let i = 0; i < particles.length; i++) {
+      for (let j = i + 1; j < particles.length; j++) {
+        const dx = particles[i].x - particles[j].x;
+        const dy = particles[i].y - particles[j].y;
+        const d  = Math.sqrt(dx*dx + dy*dy);
+        if (d < 80) {
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.strokeStyle = `rgba(108,99,255,${0.07 * (1 - d/80)})`;
+          ctx.lineWidth = 0.6;
+          ctx.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', resize);
+  init();
+  draw();
+})();
+
+const POPULAR = [
+  {name:'Afghanistan',flag:'🇦🇫'},{name:'Argentina',flag:'🇦🇷'},{name:'Australia',flag:'🇦🇺'},
+  {name:'Brazil',flag:'🇧🇷'},{name:'Canada',flag:'🇨🇦'},{name:'China',flag:'🇨🇳'},
+  {name:'Colombia',flag:'🇨🇴'},{name:'Egypt',flag:'🇪🇬'},{name:'Ethiopia',flag:'🇪🇹'},
+  {name:'France',flag:'🇫🇷'},{name:'Germany',flag:'🇩🇪'},{name:'Ghana',flag:'🇬🇭'},
+  {name:'Greece',flag:'🇬🇷'},{name:'India',flag:'🇮🇳'},{name:'Indonesia',flag:'🇮🇩'},
+  {name:'Iran',flag:'🇮🇷'},{name:'Italy',flag:'🇮🇹'},{name:'Japan',flag:'🇯🇵'},
+  {name:'Kenya',flag:'🇰🇪'},{name:'Mexico',flag:'🇲🇽'},{name:'Morocco',flag:'🇲🇦'},
+  {name:'Netherlands',flag:'🇳🇱'},{name:'Nigeria',flag:'🇳🇬'},{name:'Norway',flag:'🇳🇴'},
+  {name:'Pakistan',flag:'🇵🇰'},{name:'Peru',flag:'🇵🇪'},{name:'Philippines',flag:'🇵🇭'},
+  {name:'Poland',flag:'🇵🇱'},{name:'Portugal',flag:'🇵🇹'},{name:'Russia',flag:'🇷🇺'},
+  {name:'Saudi Arabia',flag:'🇸🇦'},{name:'South Africa',flag:'🇿🇦'},{name:'South Korea',flag:'🇰🇷'},
+  {name:'Spain',flag:'🇪🇸'},{name:'Sweden',flag:'🇸🇪'},{name:'Switzerland',flag:'🇨🇭'},
+  {name:'Thailand',flag:'🇹🇭'},{name:'Turkey',flag:'🇹🇷'},{name:'USA',flag:'🇺🇸'},
+  {name:'Ukraine',flag:'🇺🇦'},{name:'United Kingdom',flag:'🇬🇧'},{name:'Vietnam',flag:'🇻🇳'},
+];
+
+const input = document.getElementById('search-input');
+const suggestionsBox = document.getElementById('suggestions');
+
+input.addEventListener('input', () => {
+  const q = input.value.trim().toLowerCase();
+  if (!q) { suggestionsBox.style.display = 'none'; return; }
+  const matches = POPULAR.filter(c => c.name.toLowerCase().startsWith(q)).slice(0, 6);
+  if (!matches.length) { suggestionsBox.style.display = 'none'; return; }
+  suggestionsBox.innerHTML = matches.map(c =>
+    `<div class="suggestion-item" onclick="quickSearch('${c.name}')">
+       <span class="flag-sm">${c.flag}</span> ${c.name}
+     </div>`
+  ).join('');
+  suggestionsBox.style.display = 'block';
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-box')) suggestionsBox.style.display = 'none';
+});
+
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') handleSearch();
+});
+
+function weatherEmoji(condition = '', temp = 20) {
+  const c = condition.toLowerCase();
+  if (c.includes('thunder'))  return '⛈️';
+  if (c.includes('drizzle'))  return '🌦️';
+  if (c.includes('rain'))     return '🌧️';
+  if (c.includes('snow'))     return '❄️';
+  if (c.includes('mist') || c.includes('fog'))  return '🌫️';
+  if (c.includes('clear'))    return temp > 25 ? '☀️' : '🌤️';
+  if (c.includes('cloud'))    return c.includes('few') ? '🌤️' : '☁️';
+  if (temp > 35)              return '🔥';
+  return '🌡️';
+}
+
+function typeText(el, text, speed = 35) {
+  el.innerHTML = '<span class="cursor-blink"></span>';
+  let i = 0;
+  const cursor = el.querySelector('.cursor-blink');
+  const interval = setInterval(() => {
+    if (i >= text.length) { clearInterval(interval); return; }
+    cursor.insertAdjacentText('beforebegin', text[i]);
+    i++;
+  }, speed);
+}
+
+function toBullets(text, icon = '▸', container) {
+  container.innerHTML = '';
+  const parts = text.split(/[;,]/).map(s => s.trim()).filter(Boolean);
+  parts.forEach(p => {
+    const li = document.createElement('li');
+    li.setAttribute('data-icon', icon);
+    li.textContent = p;
+    container.appendChild(li);
+  });
+}
+
+function toTags(text, cls, container) {
+  container.innerHTML = '';
+  const parts = text.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+  parts.forEach(p => {
+    const span = document.createElement('span');
+    span.className = `tag ${cls}`;
+    span.textContent = p;
+    container.appendChild(span);
+  });
+}
+
+function showLoader(msg = 'Gathering cultural intelligence…') {
+  document.getElementById('loader').style.display = 'flex';
+  document.getElementById('loader-msg').textContent = msg;
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('error-box').style.display = 'none';
+}
+
+function hideLoader() {
+  document.getElementById('loader').style.display = 'none';
+}
+
+function showError(msg) {
+  const box = document.getElementById('error-box');
+  box.textContent = `⚠️  ${msg}`;
+  box.style.display = 'block';
+}
+
+function withCacheBust(url) {
+  if (!url) return '';
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}v=${Date.now()}`;
+}
+
+function resolveAssetUrl(url) {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  if (url.startsWith('/')) return `${API_BASE}${url}`;
+  return url;
+}
+
+function firstMeaningfulChunk(text = '') {
+  return text
+    .split(/[;,.]/)
+    .map(s => s.trim())
+    .find(Boolean) || text.trim();
+}
+
+function renderCulturePoints(d) {
+  const container = document.getElementById('culture-points');
+  if (!container) return;
+
+  const points = [
+    { icon: '👋', label: 'Greeting Style', text: firstMeaningfulChunk(d.greeting || '') || `Warm greetings matter in ${d.name}.` },
+    { icon: '🎉', label: 'Tradition Vibe', text: firstMeaningfulChunk(d.traditions || '') || `${d.name} has rich festivals and strong cultural identity.` },
+    { icon: '🤝', label: 'Social Etiquette', text: firstMeaningfulChunk(d.business || '') || `Respect, timing, and social tone shape interactions in ${d.name}.` },
+    { icon: '⚠️', label: 'Good To Know', text: firstMeaningfulChunk(d.taboos || d.donts || '') || `Pay attention to local customs and everyday courtesy.` },
+  ];
+
+  container.innerHTML = points.map(point => `
+    <div class="culture-point">
+      <div class="culture-point-icon">${point.icon}</div>
+      <div class="culture-point-copy">
+        <div class="culture-point-label">${point.label}</div>
+        <div class="culture-point-text">${point.text}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function populateUI(d) {
+  document.getElementById('flag-img').src  = d.flag || '';
+  document.getElementById('flag-img').alt  = d.name + ' flag';
+  document.getElementById('country-name').textContent = d.name;
+  document.getElementById('region-badge').textContent  = d.region + (d.subregion ? ` · ${d.subregion}` : '');
+  document.getElementById('meta-capital').textContent    = d.capital;
+  document.getElementById('meta-population').textContent = d.population;
+  document.getElementById('meta-languages').textContent  = d.languages;
+  document.getElementById('meta-currency').textContent   = d.currency;
+  document.getElementById('meta-timezone').textContent   = d.timezone;
+
+  const cbc = document.getElementById('cache-badge-container');
+  cbc.innerHTML = d.cached ? '<span class="cache-badge">⚡ Cached</span>' : '';
+
+  // Photorealistic human portrait
+  const avatarSm = document.getElementById('avatar-img');
+  const avatarLg = document.getElementById('avatar-img-lg');
+  avatarSm.src = withCacheBust(resolveAssetUrl(d.avatar || ''));
+  avatarLg.src = withCacheBust(resolveAssetUrl(d.avatar || ''));
+  avatarSm.alt = `${d.name} cultural portrait`;
+  avatarLg.alt = `${d.name} cultural portrait`;
+  avatarSm.onerror = () => {
+    avatarSm.src = withCacheBust(resolveAssetUrl(d.photo_url || ''));
+  };
+  avatarLg.onerror = () => {
+    avatarLg.src = withCacheBust(resolveAssetUrl(d.photo_url || ''));
+  };
+  document.getElementById('avatar-label-lg').textContent = `${d.name} Cultural Portrait`;
+
+  renderCulturePoints(d);
+  document.getElementById('person-desc').textContent =
+    d.person_description || `A quick cultural snapshot from ${d.name}.`;
+
+  typeText(document.getElementById('greeting-text'), d.greeting);
+
+  const w = d.weather;
+  document.getElementById('weather-icon').textContent      = w.emoji || weatherEmoji(w.condition, w.temp);
+  document.getElementById('weather-temp').textContent      = `${w.temp}°C`;
+  document.getElementById('weather-condition').textContent = w.condition + (w.source === 'simulated' ? ' (simulated)' : '');
+  document.getElementById('weather-minmax').textContent    = `${w.temp_min}°  /  ${w.temp_max}°`;
+  document.getElementById('weather-feels').textContent     = `${w.feels_like}°C`;
+  document.getElementById('weather-humidity').textContent  = `${w.humidity}%`;
+  document.getElementById('weather-wind').textContent      = `${w.wind} m/s`;
+
+  toTags(d.food, 'tag-food', document.getElementById('food-tags'));
+  toBullets(d.donts, '🚫', document.getElementById('donts-list'));
+  toBullets(d.business, '🤝', document.getElementById('biz-list'));
+  toBullets(d.traditions, '🎭', document.getElementById('trad-list'));
+  toBullets(d.taboos, '⚠️', document.getElementById('taboo-list'));
+  toBullets(d.local_phrases, '??', document.getElementById('phrases-list'));
+  toBullets(d.tourist_mistakes, '??', document.getElementById('mistakes-list'));
+
+  if (Array.isArray(d.highlights)) {
+    const pc = document.getElementById('places-tags');
+    pc.innerHTML = '';
+    d.highlights.forEach(h => {
+      const span = document.createElement('span');
+      span.className = 'tag tag-place';
+      span.textContent = h;
+      pc.appendChild(span);
+    });
+  }
+
+  // New sections
+  renderNews(d.news);
+  renderMusic(d.trending_music);
+  renderStates(d.top_states);
+
+  // Map
+  if (d.lat !== undefined && d.lon !== undefined) {
+    setTimeout(() => initMap(d.lat, d.lon, d.name), 100);
+  }
+
+  const results = document.getElementById('results');
+  results.style.display = 'block';
+  results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function fetchCountry(countryName) {
+  showLoader(`Exploring ${countryName}…`);
+  suggestionsBox.style.display = 'none';
+
+  try {
+    const res = await fetch(`${API_BASE}/get_country_data?name=${encodeURIComponent(countryName)}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Country not found (${res.status})`);
+    }
+    const data = await res.json();
+    hideLoader();
+    populateUI(data);
+  } catch (err) {
+    hideLoader();
+    showError(err.message || 'Connection error — is the backend running?');
+  }
+}
+
+function handleSearch() {
+  const val = input.value.trim();
+  if (!val) {
+    input.focus();
+    input.style.borderColor = 'var(--accent3)';
+    setTimeout(() => input.style.borderColor = '', 1200);
+    return;
+  }
+  fetchCountry(val);
+}
+
+function quickSearch(name) {
+  input.value = name;
+  fetchCountry(name);
+}
+
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') chip.click();
+  });
+});
+</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let _leafletMap = null;
+let _leafletMarker = null;
+
+function initMap(lat, lon, countryName) {
+  if (_leafletMap) {
+    _leafletMap.setView([lat, lon], 5);
+    if (_leafletMarker) _leafletMarker.setLatLng([lat, lon]).bindPopup(countryName).openPopup();
+    return;
+  }
+  _leafletMap = L.map('map', { zoomControl: true, scrollWheelZoom: false }).setView([lat, lon], 5);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap © CARTO',
+    subdomains: 'abcd', maxZoom: 19
+  }).addTo(_leafletMap);
+  const icon = L.divIcon({
+    html: '<div style="width:16px;height:16px;border-radius:50%;background:linear-gradient(135deg,#6c63ff,#00d4ff);border:2px solid #fff;box-shadow:0 0 12px rgba(108,99,255,0.8)"></div>',
+    iconSize: [16, 16], iconAnchor: [8, 8], className: ''
+  });
+  _leafletMarker = L.marker([lat, lon], { icon }).addTo(_leafletMap)
+    .bindPopup(`<b>${countryName}</b>`).openPopup();
+}
+
+function renderNews(news) {
+  const grid = document.getElementById('news-grid');
+  grid.innerHTML = '';
+  if (!news || !news.length) { grid.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem">No news available.</p>'; return; }
+  news.slice(0, 5).forEach((item, i) => {
+    grid.innerHTML += `<div class="news-item">
+      <div class="news-num">NEWS #${i + 1}</div>
+      <div class="news-title">${item.title || ''}</div>
+      <div class="news-summary">${item.summary || ''}</div>
+    </div>`;
+  });
+}
+
+function renderMusic(music) {
+  const list = document.getElementById('music-list');
+  list.innerHTML = '';
+  if (!music || !music.length) { list.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem">No music data available.</p>'; return; }
+  const notes = ['🎵','🎶','🎸','🥁','🎤'];
+  music.slice(0, 5).forEach((item, i) => {
+    const barWidth = 100 - i * 15;
+    list.innerHTML += `<div class="music-item">
+      <div class="music-rank">${i + 1}</div>
+      <div class="music-note">${notes[i]}</div>
+      <div class="music-info">
+        <div class="music-song">${item.title || ''}</div>
+        <div class="music-artist">${item.artist || ''}</div>
+      </div>
+      <div class="music-bar"><div class="music-bar-fill" style="width:${barWidth}%"></div></div>
+    </div>`;
+  });
+}
+
+function renderStates(states) {
+  const grid = document.getElementById('states-grid');
+  grid.innerHTML = '';
+  if (!states || !states.length) { grid.innerHTML = '<p style="color:var(--text-muted);font-size:0.85rem">No data available.</p>'; return; }
+  const medals = ['🥇','🥈','🥉','4️⃣','5️⃣'];
+  states.slice(0, 5).forEach((item, i) => {
+    grid.innerHTML += `<div class="state-card">
+      <div class="state-rank">${medals[i]}</div>
+      <div class="state-name">${item.name || ''}</div>
+      <div class="state-gdp">${item.gdp || ''}</div>
+    </div>`;
+  });
+}
+</script>
+</body>
+</html>
